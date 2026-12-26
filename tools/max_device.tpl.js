@@ -4,7 +4,7 @@
 inlets = 1;
 outlets = 1;
 
-var MAP = __MAP__;          // cc -> {o: varname du controle, p: parametre du patch, s: taille (octets), k: lin | sq | cut | bip | step | none, max: pleine echelle, d: zero | max | null (valeur d'un enregistrement absent)}
+var MAP = __MAP__;          // cc -> {g: onglet, o: varname du controle, p: parametre du patch, s: taille (octets), k: lin | sq | cut | bip | step | none, max: pleine echelle, d: zero | max | null (valeur d'un enregistrement absent)}
 var DEFAULT_PATHS = ["~/AppData/Roaming/FM1 Shrub Editor Lite/ShrubPresets.json"];
 var BUILD = "__BUILD__";
 var dict = null, lastLoad = 0, inited = false, lastPC = -1;
@@ -91,5 +91,9 @@ function show(slot) {
     }
     label(head + "\n" + nm, "");
 }
-function init() { if (inited) return; inited = true; if (load()) label("JSON charge", ""); }
+// onglets : les controles du groupe courant sont affiches, les autres masques (meme emplacement dans la presentation)
+function tab(i) {
+    for (var cc in MAP) { var o = this.patcher.getnamed(MAP[cc].o); if (o) o.hidden = (MAP[cc].g !== i) ? 1 : 0; }
+}
+function init() { if (inited) return; inited = true; tab(0); if (load()) label("JSON charge", ""); }
 function loadbang() { var t = new Task(init, this); t.schedule(800); }
