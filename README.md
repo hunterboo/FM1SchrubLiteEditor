@@ -25,10 +25,11 @@ Autres précautions : fermer l’éditeur Shrub (navigateur) et tout autre logic
 - 424 NRPN, un par paramètre automatisable (numérotation non documentée dans le guide).
 - L'éditeur Shrub dialogue par SysEx (protocole non publié) ; un projet tiers (`konsumer/fm1buddy`) en implémente une partie.
 
-## Éditeur v0.1.0 (lecture seule)
+## Éditeur v0.2.0
 - **Connecter** (HELLO) : version de Shrub et nombre d'emplacements. **Lire la liste des 128 presets** : numéro et nom de chaque preset. **Lire la table des CC** : quel paramètre commande chaque CC dans *votre* FM-1.
 - **Clic sur un preset** : le charge sur le FM-1 (comme tourner le sélecteur ; rien n'est écrit en mémoire) et lit ses paramètres bruts. **Lire tous les patchs** le fait pour les 128 presets.
 - **Écoute des CC** : avec CC OUT = ON, tourner un potard du FM-1 affiche le CC reçu, le paramètre qu'il commande et la valeur lue dans le patch. Ces couples serviront à calibrer l'échelle de chaque contrôle du device Max (non encore décodée).
+- **Calibrer les paramètres** : envoie à chaque CC de la table 5 valeurs (0, 32, 64, 96, 127) et relit le patch, pour mesurer l'échelle de chaque paramètre sans toucher au FM-1 (CC IN = ON requis ; seul le son en cours d'édition change, rien n'est sauvé, le preset est rechargé à la fin).
 - Les données sont mémorisées dans `%APPDATA%/FM1 Shrub Editor Lite/ShrubPresets.json` (lu plus tard par le device Max). Les presets Shrub ne sont pas dans ce dépôt.
 
 ## Protocole utilisé (SysEx de l'éditeur Shrub)
@@ -39,4 +40,4 @@ Non documenté par Xfer ; relevé dans le code du projet tiers `konsumer/fm1budd
 `npm install && npm start` · `node tools/selftest.js` · `python3 tools/test_ui.py` (Playwright, FM-1 simulé) · build Windows : `python3 build_win.py`.
 
 ## État
-v0.1.0 : lecture des presets et diagnostic. À faire : noms et échelles des paramètres (calibrage par les CC émis), puis device Max for Live.
+v0.2.0 : lecture des presets, diagnostic, calibrage automatique. À faire : noms et échelles des paramètres (calibrage par les CC émis), puis device Max for Live.

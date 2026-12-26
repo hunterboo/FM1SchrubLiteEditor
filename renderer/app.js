@@ -1,12 +1,12 @@
 'use strict';
-const APP_VERSION = '0.1.0';
+const APP_VERSION = '0.2.0';
 const $ = s => document.querySelector(s);
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 const { SHRUB: S } = window;
 
 // ---------------------------------------------------------------- donnees
 // store.presets[k] (k = 0..127 = emplacement tel que le FM-1 le numerote, affiche k+1) = { name, category, user, patch:[octets]|null }
-const store = { info: null, map: null, presets: {}, updated: null };
+const store = { info: null, map: null, presets: {}, calib: {}, updated: null };
 let sel = 0, cur = null, filter = '', midi = { inp: null, out: null }, busyAll = false, stopAll = false;
 let count = 0, waiters = new Map(), lock = Promise.resolve(), learn = [], learnTimer = null, lastCC = null;
 const chan = () => +$('#midiCh').value - 1;
@@ -14,8 +14,8 @@ const nPresets = () => Object.keys(store.presets).length;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const status = t => { $('#status').textContent = t; };
 
-function storeJson() { return JSON.stringify({ version: 1, device: 'M-VAVE FM-1 / Shrub', updated: store.updated, info: store.info, map: store.map, count: nPresets(), presets: store.presets }, null, 1); }
-function loadStoreJson(text) { const j = JSON.parse(text); store.info = j.info || null; store.map = Array.isArray(j.map) && j.map.length === 128 ? j.map : null; store.presets = j.presets || {}; store.updated = j.updated || null; return nPresets(); }
+function storeJson() { return JSON.stringify({ version: 1, device: 'M-VAVE FM-1 / Shrub', updated: store.updated, info: store.info, map: store.map, calib: store.calib, count: nPresets(), presets: store.presets }, null, 1); }
+function loadStoreJson(text) { const j = JSON.parse(text); store.info = j.info || null; store.map = Array.isArray(j.map) && j.map.length === 128 ? j.map : null; store.presets = j.presets || {}; store.calib = j.calib || {}; store.updated = j.updated || null; return nPresets(); }
 async function persist() {
   const M = I18N.M(); if (!window.api) { $('#storeState').textContent = M.browser; return; }
   const r = await window.api.writeStore(storeJson()); $('#storeState').textContent = r.ok ? M.storeState(nPresets(), r.path) : M.saveFail(r.error);
@@ -88,6 +88,31 @@ async function readAll() {
 }
 async function readCurrent() { const st = await readState(); if (!st) { status(I18N.M().noAnswer); return; } const p = await readPatch(); if (p) { const e = store.presets[cur] || (store.presets[cur] = { name: st.name, category: st.category, user: false }); e.patch = p; if (!e.name) e.name = st.name; persistSoon(); } sel = cur; buildList(); render(); }
 
+// Calibrage automatique : pour chaque CC de la table, le FM-1 recoit ce CC a 5 valeurs (CC IN = ON) et on relit le patch :
+// on obtient, sans toucher au FM-1, la correspondance valeur CC -> valeur brute du parametre. Ne modifie que le son en cours d'edition (rien n'est sauve) ; le preset est recharge a la fin.
+const CAL_SKIP = new Set([0, 1, 14, 15, 32, 64, 120, 121, 122, 123, 124, 125, 126, 127]);
+const CAL_VALUES = [0, 32, 64, 96, 127];
+async function calibrate() {
+  const M = I18N.M(), btn = $('#btnCal'); if (busyAll) { stopAll = true; return; }
+  if (!midi.out || !midi.inp) { status(M.noAnswer); return; }
+  if (!store.map) await readMap(); if (!store.map) return;
+  if (cur === null) await readState();
+  const ccs = store.map.map((v, i) => [i, v]).filter(x => x[1] !== S.MAP_NONE && !CAL_SKIP.has(x[0]));
+  busyAll = true; stopAll = false; btn.textContent = M.btnStop; const back = cur;
+  for (let n = 0; n < ccs.length && !stopAll; n++) {
+    const [cc, param] = ccs[n]; status(M.calibrating(n + 1, ccs.length, cc)); const points = [];
+    for (const v of CAL_VALUES) {
+      midi.out.send([0xB0 | chan(), cc, v]); await sleep(140);
+      const p = await readPatch(), rec = p && (S.records(p) || []).find(r => r.param === param);
+      points.push({ cc: v, v: rec ? rec.v : null });
+    }
+    store.calib[cc] = { param, points }; render();
+  }
+  if (back !== null) await request(S.CMD.LOAD_PRESET, S.p14(back));
+  if (back !== null) { const p = await readPatch(); if (p && store.presets[back]) store.presets[back].patch = p; }
+  busyAll = false; btn.textContent = M.btnCal; status(stopAll ? M.cancelled : M.calDone(Object.keys(store.calib).length)); persist(); render();
+}
+
 // ---------------------------------------------------------------- MIDI
 function onMidi(ev) {
   const d = ev.data, M = I18N.M();
@@ -147,6 +172,9 @@ function render() {
   const lr = el('div', 'sec wide'); lr.appendChild(el('h3', '', M.learnTitle)); lr.appendChild(el('div', 'hint', M.learnHint));
   if (learn.length) { const b = el('button', 'ghost', M.learnClear); b.onclick = () => { learn = []; render(); }; lr.appendChild(b); const w = el('div', 'tscroll'); w.appendChild(table(M.learnCols, learn.map(x => [x.cc, x.val, x.param === undefined ? '?' : (x.param === S.MAP_NONE ? '—' : x.param), x.v ? x.v.map(S.hex).join(' ') + ' (' + S.le(x.v) + ')' : '—']))); lr.appendChild(w); }
   panel.appendChild(lr);
+  const cs = Object.keys(store.calib).map(Number).sort((a, b) => a - b);
+  if (cs.length) { const cp = el('div', 'sec wide'); cp.appendChild(el('h3', '', M.calTitle)); cp.appendChild(el('div', 'hint', M.calHint)); const w = el('div', 'tscroll');
+    w.appendChild(table(['CC', M.param, M.size, ...CAL_VALUES.map(v => 'CC=' + v)], cs.map(c => { const k = store.calib[c], n = k.points.find(x => x.v); return [c, k.param, n ? n.v.length : '?', ...k.points.map(x => x.v ? S.le(x.v) : '—')]; }))); cp.appendChild(w); panel.appendChild(cp); }
   if (store.map) { const mp = el('div', 'sec wide'); mp.appendChild(el('h3', '', M.mapTitle)); mp.appendChild(el('div', 'hint', M.mapHint)); const w = el('div', 'tscroll'); w.appendChild(table(['CC', M.param], store.map.map((v, i) => [i, v]).filter(x => x[1] !== S.MAP_NONE))); mp.appendChild(w); panel.appendChild(mp); }
   $('#foot').textContent = 'FM1 Shrub Editor Lite v' + APP_VERSION;
 }
@@ -162,7 +190,7 @@ function buildList() {
 }
 function wire() {
   $('#btnConnect').onclick = async () => { await hello(); await readState(); if (cur !== null) { sel = cur; } render(); };
-  $('#btnList').onclick = readList; $('#btnMap').onclick = readMap; $('#btnAll').onclick = readAll; $('#btnReadPatch').onclick = readCurrent;
+  $('#btnList').onclick = readList; $('#btnMap').onclick = readMap; $('#btnAll').onclick = readAll; $('#btnCal').onclick = calibrate; $('#btnReadPatch').onclick = readCurrent;
   $('#search').oninput = e => { filter = e.target.value; buildList(); };
   $('#midiIn').onchange = $('#midiOut').onchange = $('#midiCh').onchange = bindPorts;
   $('#langToggle').onclick = () => I18N.setLang(I18N.lang() === 'fr' ? 'en' : 'fr');
@@ -170,7 +198,7 @@ function wire() {
   try { ch.value = localStorage.getItem('shrub.ch') || '1'; } catch (e) {}
 }
 async function init() {
-  I18N.onChange(() => { I18N.apply(); $('#langToggle').textContent = I18N.lang() === 'fr' ? 'EN' : 'FR'; if (!busyAll) $('#btnAll').textContent = I18N.M().btnAll; render(); });
+  I18N.onChange(() => { I18N.apply(); $('#langToggle').textContent = I18N.lang() === 'fr' ? 'EN' : 'FR'; if (!busyAll) { $('#btnAll').textContent = I18N.M().btnAll; $('#btnCal').textContent = I18N.M().btnCal; } render(); });
   wire(); I18N.apply(); $('#langToggle').textContent = I18N.lang() === 'fr' ? 'EN' : 'FR';
   if (window.api) { const r = await window.api.readStore(); if (r.ok) { try { const n = loadStoreJson(r.text); $('#storeState').textContent = I18N.M().storeState(n, r.path); } catch (e) { $('#storeState').textContent = I18N.M().saveFail(e.message); } } }
   const first = Object.keys(store.presets).map(Number).sort((a, b) => a - b)[0]; if (first !== undefined) sel = first;

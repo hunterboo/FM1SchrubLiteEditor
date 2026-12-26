@@ -1,7 +1,7 @@
 {
   "name": "fm1-shrub-editor-lite",
   "productName": "FM1 Shrub Editor Lite",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lecteur de presets et contrôleur MIDI pour le M-VAVE FM-1 sous firmware Shrub (SysEx de l'éditeur Shrub)",
   "main": "main.js",
   "license": "MIT",

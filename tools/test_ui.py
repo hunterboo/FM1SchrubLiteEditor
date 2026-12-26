@@ -4,15 +4,17 @@ from playwright.sync_api import sync_playwright
 root = pathlib.Path(__file__).resolve().parent.parent
 INIT = """
 window.__out=[]; window.__store=null; window.__cur=0;
-const patchOf=k=>{const p=[];for(let i=0;i<100;i++)p.push(i%200, 1, (k+i)&0x7F);return p};
+window.__ovr={};
+const patchOf=k=>{const p=[];for(let i=0;i<100;i++)p.push(i%200, 1, (i in window.__ovr)?window.__ovr[i]:((k+i)&0x7F));return p};
 const nm=k=>('PRESET '+(k+1)).padEnd(16,'\\0');
 const inp={id:'i',name:'M-VAVE FM-1',onmidimessage:null}; window.__inp=inp;
 const out={id:'o',name:'M-VAVE FM-1',send:d=>{d=Array.from(d);window.__out.push(d);
+  if(d[0]===0xB0){const par=d[1]===74?20:(d[1]===71?21:-1);if(par>=0)window.__ovr[par]=Math.round(Math.round(d[2]*100/127)*1.27);return}
   if(d[0]!==0xF0||d[1]!==0x22)return; const cmd=d[4],c=d[5],a=d.slice(6,-1),S=window.SHRUB; let r=[];
   const p14=S.p14,u14=S.u14;
   if(cmd===0x20){r=[...p14(7),0,0,0,0,0,...p14(318),...p14(100),...p14(128),...p14(90),0,...[0x32,0x2E,0x31,0x38].map(x=>x),0]}
   else if(cmd===0x21){r=[...p14(window.__cur),...p14(128),2,1,...[...nm(window.__cur)].map(ch=>ch.charCodeAt(0)),...p14(300),...p14(1),...p14(124)]}
-  else if(cmd===0x24){window.__cur=u14(a)&127}
+  else if(cmd===0x24){window.__cur=u14(a)&127;window.__ovr={}}
   else if(cmd===0x25){const st=u14(a),n=a[2];r=[...p14(st),...p14(128)];for(let k=st;k<128&&k<st+n;k++){r.push(k%7,k>=100?1:0,...[...nm(k)].map(ch=>ch.charCodeAt(0)))}}
   else if(cmd===0x22){const at=u14(a),P=patchOf(window.__cur);r=[...p14(at),...p14(P.length),...p14(1),...S.pack7(P.slice(at,at+256))]}
   else if(cmd===0x2F&&a[0]===0){r=[0];for(let i=0;i<128;i++)r.push(...p14(i===74?20:(i===71?21:0x3FFF)))}
@@ -49,6 +51,12 @@ with sync_playwright() as p:
     chk('Program Change suivi', pg.inner_text('#pname') == 'PRESET 10')
     pg.wait_for_timeout(1000); st = json.loads(pg.evaluate('window.__store'))
     chk('persistance JSON', st['count'] == 128 and len(st['presets']['4']['patch']) == 300 and st['map'][74] == 20)
+    pg.click('#btnCal'); pg.wait_for_function("document.querySelector('#status').textContent.includes('calibrés')", timeout=60000)
+    chk('calibrage : CC envoyes', pg.evaluate("window.__out.filter(d=>d[0]===0xB0&&d[1]===74).length") == 5 and pg.evaluate("window.__out.filter(d=>d[0]===0xB0&&d[1]===14).length") == 0)
+    chk('calibrage : table', 'Calibrage : valeur brute' in pg.inner_text('#panel') or 'CALIBRAGE' in pg.inner_text('#panel').upper())
+    chk('preset recharge a la fin', pg.evaluate("window.__out.filter(d=>d[0]===0xF0&&d[4]===0x24).length") >= 2)
+    st = json.loads(pg.evaluate('window.__store')); pg.wait_for_timeout(1000); st = json.loads(pg.evaluate('window.__store'))
+    chk('calib persistee (127 -> 127)', st['calib']['74']['param'] == 20 and st['calib']['74']['points'][4]['v'] == [127])
     pg.click('#langToggle'); chk('bascule EN', 'Connect' in pg.inner_text('#btnConnect'))
     chk('aucune erreur JS', not errs); print(errs)
     b.close()
