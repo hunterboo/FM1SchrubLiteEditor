@@ -17,7 +17,7 @@ Par défaut, Shrub n'envoie **ni CC ni Program Change** : sans ces réglages, un
 
 Ces valeurs sont celles relevées sur le FM-1 de l'utilisateur (photos de l'écran) ; la page MIDI OUT de la doc Shrub indique que CC et PROGRAM sont **OFF** au départ.
 
-Autres précautions : fermer l'éditeur Shrub (navigateur), SynthTribe-like ou tout logiciel MIDI avant d'ouvrir le port dans l'outil (un port MIDI n'appartient qu'à une application à la fois).
+Autres précautions : fermer l’éditeur Shrub (navigateur) et tout autre logiciel MIDI avant d'ouvrir le port dans l'outil (un port MIDI n'appartient qu'à une application à la fois).
 
 ## Ce que dit la documentation Shrub (à vérifier sur le matériel)
 - 128 emplacements de presets ; un Program Change n sélectionne l'emplacement n (1–100 usine, 101–128 INIT au départ).
@@ -25,5 +25,18 @@ Autres précautions : fermer l'éditeur Shrub (navigateur), SynthTribe-like ou t
 - 424 NRPN, un par paramètre automatisable (numérotation non documentée dans le guide).
 - L'éditeur Shrub dialogue par SysEx (protocole non publié) ; un projet tiers (`konsumer/fm1buddy`) en implémente une partie.
 
+## Éditeur v0.1.0 (lecture seule)
+- **Connecter** (HELLO) : version de Shrub et nombre d'emplacements. **Lire la liste des 128 presets** : numéro et nom de chaque preset. **Lire la table des CC** : quel paramètre commande chaque CC dans *votre* FM-1.
+- **Clic sur un preset** : le charge sur le FM-1 (comme tourner le sélecteur ; rien n'est écrit en mémoire) et lit ses paramètres bruts. **Lire tous les patchs** le fait pour les 128 presets.
+- **Écoute des CC** : avec CC OUT = ON, tourner un potard du FM-1 affiche le CC reçu, le paramètre qu'il commande et la valeur lue dans le patch. Ces couples serviront à calibrer l'échelle de chaque contrôle du device Max (non encore décodée).
+- Les données sont mémorisées dans `%APPDATA%/FM1 Shrub Editor Lite/ShrubPresets.json` (lu plus tard par le device Max). Les presets Shrub ne sont pas dans ce dépôt.
+
+## Protocole utilisé (SysEx de l'éditeur Shrub)
+Non documenté par Xfer ; relevé dans le code du projet tiers `konsumer/fm1buddy` (testé par son auteur sur un FM-1), **pas encore vérifié par nous sur le matériel** :
+`F0 22 24 35 <cmd> <compteur> <args> F7`, réponse `… <cmd+0x10> <même compteur> <rc> <données> F7`. Commandes lues : `20` HELLO, `21` STATE (preset joué), `22` GET_PATCH (patch par morceaux de 256 octets, codage 7 bits), `24` LOAD_PRESET, `25` LIST_PRESETS, `2F`/`00` table des CC. Un patch est une suite d'enregistrements `[paramètre][taille][valeur]`.
+
+## Développement
+`npm install && npm start` · `node tools/selftest.js` · `python3 tools/test_ui.py` (Playwright, FM-1 simulé) · build Windows : `python3 build_win.py`.
+
 ## État
-Dépôt initialisé. À faire : lecture des presets (protocole SysEx de l'éditeur Shrub ou capture), éditeur Electron, device Max.
+v0.1.0 : lecture des presets et diagnostic. À faire : noms et échelles des paramètres (calibrage par les CC émis), puis device Max for Live.
