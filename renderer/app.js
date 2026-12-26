@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '0.2.3';
+const APP_VERSION = '0.2.4';
 const $ = s => document.querySelector(s);
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 const { SHRUB: S } = window;
@@ -101,14 +101,14 @@ async function calibrate() {
   const ccs = store.map.map((v, i) => [i, v]).filter(x => x[1] !== S.MAP_NONE && !CAL_SKIP.has(x[0]));
   busyAll = true; stopAll = false; btn.textContent = M.btnStop; const back = cur; let fails = 0;
   for (let n = 0; n < ccs.length && !stopAll; n++) {
-    const [cc, param] = ccs[n]; status(M.calibrating(n + 1, ccs.length, cc)); const points = [];
+    const [cc, param] = ccs[n]; status(M.calibrating(n + 1, ccs.length, cc)); const points = [], seen = [];
     for (const v of CAL_VALUES) {
       midi.out.send([0xB0 | chan(), cc, v]); await sleep(200);
       const p = await readPatch(), rec = p && (S.records(p) || []).find(r => r.param === param);
       fails = p ? 0 : fails + 1; if (fails >= 3) { stopAll = true; break; }
-      points.push({ cc: v, v: rec ? rec.v : null });
+      points.push({ cc: v, v: rec ? rec.v : null }); if (p) seen.push(p);
     }
-    store.calib[cc] = { param, points }; render();
+    store.calib[cc] = { param, points, follow: followers(seen).map(f => f.param) }; render();
   }
   if (back !== null) await request(S.CMD.LOAD_PRESET, S.p14(back));
   if (back !== null) { const p = await readPatch(); if (p && store.presets[back]) store.presets[back].patch = p; }
@@ -118,19 +118,27 @@ async function calibrate() {
 // Sonde : envoie a UN CC une suite de valeurs et relit le parametre deux fois (140 ms puis +500 ms) pour distinguer un decalage fixe d'un retard ou d'une hysteresis
 let probeRows = null, probeInfo = '';
 const PROBE_SEQ = [127, 0, 0, 64, 64, 10, 100, 0, 5, 5];
+// parametres dont la valeur varie reellement entre plusieurs lectures du patch (identifie le vrai parametre d'un CC)
+function followers(patches) {
+  const maps = patches.map(p => { const m = new Map(); (S.records(p) || []).forEach(r => m.set(r.param, S.le(r.v))); return m; });
+  const ids = new Set(); maps.forEach(m => m.forEach((_, k) => ids.add(k)));
+  const out = []; ids.forEach(id => { const vals = maps.map(m => m.has(id) ? m.get(id) : null); if (new Set(vals.filter(x => x !== null)).size >= 3) out.push({ param: id, vals }); });
+  return out.sort((a, b) => a.param - b.param);
+}
+let probeFollow = [];
 async function probe(cc) {
   const M = I18N.M(); if (busyAll) return;
   if (!midi.out || !midi.inp || !ok(await request(S.CMD.HELLO, [], 800, 2))) { status(M.noAnswer); return; }
   if (!store.map) await readMap(); const param = store.map ? store.map[cc] : S.MAP_NONE;
   if (param === undefined || param === S.MAP_NONE || CAL_SKIP.has(cc)) { status(M.probeNone(cc)); return; }
-  busyAll = true; probeRows = []; probeInfo = `CC ${cc} → ${M.param} ${param}`;
+  busyAll = true; probeRows = []; probeFollow = []; const probePatches = []; probeInfo = `CC ${cc} → ${M.param} ${param}`;
   const raw = p => { const r = p && (S.records(p) || []).find(x => x.param === param); return r ? S.le(r.v) : null; };
   for (const v of PROBE_SEQ) {
     status(M.probing(cc, v)); midi.out.send([0xB0 | chan(), cc, v]); await sleep(140);
-    const a = raw(await readPatch()); await sleep(500); const b = raw(await readPatch());
+    const pa = await readPatch(), a = raw(pa); await sleep(500); const pb = await readPatch(), b = raw(pb); if (pb) probePatches.push(pb);
     probeRows.push({ v, a, b }); render();
   }
-  busyAll = false; status(M.probeDone);
+  probeFollow = followers(probePatches).map(f => f.param); busyAll = false; status(M.probeDone); render();
 }
 
 // ---------------------------------------------------------------- MIDI
@@ -194,10 +202,10 @@ function render() {
   if (learn.length) { const b = el('button', 'ghost', M.learnClear); b.onclick = () => { learn = []; render(); }; lr.appendChild(b); const w = el('div', 'tscroll'); w.appendChild(table(M.learnCols, learn.map(x => [x.cc, x.val, x.param === undefined ? '?' : (x.param === S.MAP_NONE ? '—' : x.param), x.v ? x.v.map(S.hex).join(' ') + ' (' + S.le(x.v) + ')' : '—']))); lr.appendChild(w); }
   panel.appendChild(lr);
   if (probeRows) { const pr = el('div', 'sec wide'); pr.appendChild(el('h3', '', M.probeTitle + ' — ' + probeInfo)); pr.appendChild(el('div', 'hint', M.probeHint));
-    const f = x => x === null ? '—' : x + ' (' + (x / 65535 * 127).toFixed(1) + ')'; pr.appendChild(table([M.probeCols[0], M.probeCols[1], M.probeCols[2]], probeRows.map(x => [x.v, f(x.a), f(x.b)]))); panel.appendChild(pr); }
+    const f = x => x === null ? '—' : x + ' (' + (x / 65535 * 127).toFixed(1) + ')'; pr.appendChild(Object.assign(document.createElement('p'), { className: 'hint', textContent: M.probeFollow + ' ' + (probeFollow.length ? probeFollow.join(', ') : '—') })); pr.appendChild(table([M.probeCols[0], M.probeCols[1], M.probeCols[2]], probeRows.map(x => [x.v, f(x.a), f(x.b)]))); panel.appendChild(pr); }
   const cs = Object.keys(store.calib).map(Number).sort((a, b) => a - b);
   if (cs.length) { const cp = el('div', 'sec wide'); cp.appendChild(el('h3', '', M.calTitle)); cp.appendChild(el('div', 'hint', M.calHint)); const w = el('div', 'tscroll');
-    w.appendChild(table(['CC', M.param, M.size, ...CAL_VALUES.map(v => 'CC=' + v)], cs.map(c => { const k = store.calib[c], n = k.points.find(x => x.v); return [c, k.param, n ? n.v.length : '?', ...k.points.map(x => x.v ? S.le(x.v) : 'abs')]; }))); cp.appendChild(w); panel.appendChild(cp); }
+    w.appendChild(table(['CC', M.param, M.size, ...CAL_VALUES.map(v => 'CC=' + v), M.calFollow], cs.map(c => { const k = store.calib[c], n = k.points.find(x => x.v); return [c, k.param, n ? n.v.length : '?', ...k.points.map(x => x.v ? S.le(x.v) : 'abs'), (k.follow && k.follow.length) ? k.follow.join(', ') : '—']; }))); cp.appendChild(w); panel.appendChild(cp); }
   if (store.map) { const mp = el('div', 'sec wide'); mp.appendChild(el('h3', '', M.mapTitle)); mp.appendChild(el('div', 'hint', M.mapHint)); const w = el('div', 'tscroll'); w.appendChild(table(['CC', M.param], store.map.map((v, i) => [i, v]).filter(x => x[1] !== S.MAP_NONE))); mp.appendChild(w); panel.appendChild(mp); }
   $('#foot').textContent = 'FM1 Shrub Editor Lite v' + APP_VERSION;
 }
