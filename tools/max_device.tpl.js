@@ -2,7 +2,7 @@
 // Entrees : octets bruts de [midiin] (Program Change), bang de [loadbang]. Sortie 0 : texte du commentaire (numero + nom du preset).
 // Les controles sont mis a jour par « set <valeur> » : aucune sortie, donc aucun CC renvoye au FM-1.
 inlets = 1;
-outlets = 1;
+outlets = 2;
 
 var MAP = __MAP__;          // cc -> {g: onglet, o: varname du controle, p: parametre du patch, s: taille (octets), k: lin | sq | cut | bip | step | none, max: pleine echelle, d: zero | max | null (valeur d'un enregistrement absent)}
 var DEFAULT_PATHS = ["~/AppData/Roaming/FM1 Shrub Editor Lite/ShrubPresets.json"];
@@ -94,7 +94,8 @@ function show(slot) {
 }
 // onglets : les controles du groupe courant sont affiches, les autres masques (meme emplacement dans la presentation)
 function tab(i) {
-    for (var cc in MAP) { var o = this.patcher.getnamed(MAP[cc].o); if (o) o.hidden = (MAP[cc].g !== i) ? 1 : 0; }
+    for (var cc in MAP) outlet(1, "script", (MAP[cc].g === i) ? "show" : "hide", MAP[cc].o);
 }
 function init() { if (inited) return; inited = true; tab(0); if (load()) label("JSON charge", ""); }
+function bang() { loadbang(); }
 function loadbang() { var t = new Task(init, this); t.schedule(800); }

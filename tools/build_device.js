@@ -31,7 +31,7 @@ const pos = {}; GROUPS.forEach(([g, o]) => Object.keys(o).forEach((cc, i) => { p
 ORDER.forEach((cc) => {
   const i = pos[cc], r = Math.floor(i / COLS), c = i % COLS, did = id(), oid = id(), vn = 'cc' + cc, m = CCMAP[cc];
   MAP[cc] = { g: GRP[cc], o: vn, p: m.p, s: m.s, k: m.k, max: m.max, d: m.d };
-  boxes.push({ box: { id: did, maxclass: 'live.dial', numinlets: 1, numoutlets: 2, outlettype: ['', 'float'], parameter_enable: 1, varname: vn,
+  boxes.push({ box: { id: did, maxclass: 'live.dial', numinlets: 1, numoutlets: 2, outlettype: ['', 'float'], parameter_enable: 1, varname: vn, ...(GRP[cc] ? { hidden: 1 } : {}),
     patching_rect: [20 + (i % 31) * 50, 120 + GRP[cc] * 60, 56, 48], presentation: 1, presentation_rect: [X0 + c * W, Y0[r], 56, 48],
     saved_attribute_attributes: { valueof: { parameter_longname: NAMES[cc] + ' (CC ' + cc + ')', parameter_mmax: 127, parameter_modmode: 0, parameter_shortname: NAMES[cc], parameter_type: 1, parameter_unitstyle: 0 } } } });
   boxes.push({ box: { id: oid, maxclass: 'newobj', numinlets: 3, numoutlets: 0, fontname: 'Arial Bold', fontsize: 10, patching_rect: [20 + (i % 31) * 50, 500 + GRP[cc] * 30, 50, 20], text: 'ctlout ' + cc } });
@@ -41,14 +41,16 @@ const mi = id(), mo = id(), vm = id(), lb = id(), cm = id(), tb = id(), pp = id(
 boxes.push({ box: { id: mi, maxclass: 'newobj', numinlets: 1, numoutlets: 1, outlettype: ['int'], fontname: 'Arial Bold', fontsize: 10, patching_rect: [20, 20, 40, 20], text: 'midiin' } });
 boxes.push({ box: { id: mo, maxclass: 'newobj', numinlets: 1, numoutlets: 0, fontname: 'Arial Bold', fontsize: 10, patching_rect: [20, 700, 47, 20], text: 'midiout' } });
 const code = fs.readFileSync(path.join(__dirname, 'max_device.tpl.js'), 'utf-8').replace('__MAP__', JSON.stringify(MAP)).replace('__BUILD__', 'build ' + new Date().toISOString().slice(5, 16).replace('T', ' '));
-new Function('inlets', 'outlets', 'outlet', 'Dict', 'Task', code.replace(/^inlets = 1;\noutlets = 1;/m, ''));
-boxes.push({ box: { id: vm, maxclass: 'v8.codebox', filename: '', numinlets: 1, numoutlets: 1, outlettype: [''], fontname: 'Arial Bold', fontsize: 10, patching_rect: [300, 20, 420, 130], code } });
+new Function('inlets', 'outlets', 'outlet', 'Dict', 'Task', code.replace(/^inlets = 1;\noutlets = 2;/m, ''));
+boxes.push({ box: { id: vm, maxclass: 'v8.codebox', filename: '', numinlets: 1, numoutlets: 2, outlettype: ['', ''], fontname: 'Arial Bold', fontsize: 10, patching_rect: [300, 20, 420, 130], code } });
 boxes.push({ box: { id: lb, maxclass: 'newobj', numinlets: 1, numoutlets: 1, outlettype: ['bang'], fontname: 'Arial Bold', fontsize: 10, patching_rect: [200, 20, 60, 20], text: 'loadbang' } });
 boxes.push({ box: { id: cm, maxclass: 'comment', varname: 'presetinfo', numinlets: 1, numoutlets: 0, fontname: 'Arial Bold', fontsize: 12, text: 'FM-1 Shrub', textcolor: [1, 1, 1, 1], patching_rect: [740, 20, 300, 40], presentation: 1, presentation_rect: [GROUPS.length * W + 24, 2, 300, 34] } });
-boxes.push({ box: { id: tb, maxclass: 'live.tab', varname: 'pages', numinlets: 1, numoutlets: 3, outlettype: ['', '', 'float'], parameter_enable: 0, num_lines_patching: 1, num_lines_presentation: 1,
-  patching_rect: [200, 60, 372, 22], presentation: 1, presentation_rect: [X0, 6, GROUPS.length * W, 24], saved_attribute_attributes: { valueof: { parameter_enum: GROUPS.map(g => g[0]), parameter_longname: 'Page', parameter_mmax: GROUPS.length - 1, parameter_shortname: 'Page', parameter_type: 2, parameter_unitstyle: 0 } } } });
+boxes.push({ box: { id: tb, maxclass: 'live.tab', varname: 'pages', numinlets: 1, numoutlets: 3, outlettype: ['', '', 'float'], parameter_enable: 1, fontsize: 9, num_lines_patching: 1, num_lines_presentation: 1,
+  patching_rect: [200, 60, 372, 22], presentation: 1, presentation_rect: [X0, 6, GROUPS.length * W, 24], saved_attribute_attributes: { valueof: { parameter_initial_enable: 0, parameter_visible: 2, parameter_enum: GROUPS.map(g => g[0]), parameter_longname: 'Onglets', parameter_mmax: GROUPS.length - 1, parameter_modmode: 0, parameter_shortname: 'Onglets', parameter_type: 2 } } } });
 boxes.push({ box: { id: pp, maxclass: 'newobj', numinlets: 1, numoutlets: 1, outlettype: [''], fontname: 'Arial Bold', fontsize: 10, patching_rect: [200, 90, 60, 20], text: 'prepend tab' } });
-link(tb, 0, pp, 0); link(pp, 0, vm, 0);
+const tp = id(); boxes.push({ box: { id: tp, maxclass: 'newobj', numinlets: 1, numoutlets: 2, outlettype: ['', ''], fontname: 'Arial Bold', fontsize: 10, patching_rect: [560, 400, 80, 20], text: 'thispatcher' } });
+parameters[tb] = ['Onglets', 'Onglets', 0];
+link(tb, 0, pp, 0); link(pp, 0, vm, 0); link(vm, 1, tp, 0);
 link(mi, 0, mo, 0); link(mi, 0, vm, 0); link(lb, 0, vm, 0); link(vm, 0, cm, 0);
 const width = GROUPS.length * W + 24 + 300;
 const root = { patcher: { fileversion: 1, appversion: { major: 9, minor: 1, revision: 4, architecture: 'x64', modernui: 1 }, classnamespace: 'box', rect: [134, 134, 1500, 700], openrect: [0, 0, 0, 169], openrectmode: 0, openinpresentation: 1,

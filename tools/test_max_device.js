@@ -1,8 +1,8 @@
 'use strict';
-/* Verifie max-device/FM1_LiteControler_v3.amxd : structure, puis execute le module v8 avec un faux Dict/patcher sur un ShrubPresets.json (argument ou variable SHRUB_JSON).
+/* Verifie max-device/FM1_LiteControler_v4.amxd : structure, puis execute le module v8 avec un faux Dict/patcher sur un ShrubPresets.json (argument ou variable SHRUB_JSON).
    Usage : node tools/test_max_device.js [ShrubPresets.json] */
 const fs = require('fs'), path = require('path'); let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('ECHEC ' + m); } };
-const f = path.join(__dirname, '..', 'max-device', 'FM1_LiteControler_v3.amxd'), b = fs.readFileSync(f);
+const f = path.join(__dirname, '..', 'max-device', 'FM1_LiteControler_v4.amxd'), b = fs.readFileSync(f);
 ok(b.toString('latin1', 0, 4) === 'ampf' && b.toString('latin1', 8, 12) === 'mmmm' && b.toString('latin1', 24, 28) === 'ptch', 'en-tete');
 ok(b.readUInt32LE(28) === b.length - 32, 'longueur du bloc ptch');
 const P = JSON.parse(b.slice(32).toString('utf-8').replace(/\0+$/, '')).patcher, ids = P.boxes.map(x => x.box.id);
@@ -12,18 +12,18 @@ const tabs = P.boxes.filter(x => x.box.maxclass === 'live.tab'); ok(tabs.length 
 const dials = P.boxes.filter(x => x.box.maxclass === 'live.dial'), ct = P.boxes.filter(x => /^ctlout /.test(x.box.text || ''));
 ok(dials.length === 62 && ct.length === 62, '62 dials et 62 ctlout : ' + dials.length + '/' + ct.length);
 dials.forEach(d => { const o = P.lines.find(l => l.patchline.source[0] === d.box.id); const t = o && P.boxes.find(x => x.box.id === o.patchline.destination[0]).box.text; ok(t && t.split(' ')[1] === d.box.varname.slice(2), 'dial ' + d.box.varname + ' -> ' + t); });
-ok(Object.keys(P.parameters).length === 62, 'parametres Live');
+ok(Object.keys(P.parameters).length === 63, 'parametres Live (62 dials + onglets)');
 const js = process.argv[2] || process.env.SHRUB_JSON;
 if (js && fs.existsSync(js)) {
   const data = JSON.parse(fs.readFileSync(js, 'utf-8')); const calls = {}, texts = [];
   function Dict() { this.d = null; } Dict.prototype.import_json = function () { this.d = data; }; Dict.prototype.getkeys = function (k) { return this.d[k] ? Object.keys(this.d[k]) : null; };
   Dict.prototype.get = function (k) { let o = this.d; for (const s of k.split('::')) { if (o == null) return null; o = o[s]; } return o === undefined ? null : o; };
   function Task() { } Task.prototype.schedule = function () { };
-  const code = P.boxes.find(x => x.box.maxclass === 'v8.codebox').box.code.replace(/^inlets = 1;\noutlets = 1;/m, '').replace(/this\.patcher/g, 'patcher');
+  const code = P.boxes.find(x => x.box.maxclass === 'v8.codebox').box.code.replace(/^inlets = 1;\noutlets = 2;/m, '').replace(/this\.patcher/g, 'patcher');
   const hid = {}; const env = { patcher: { getnamed: n => ({ message: (_, v) => { calls[n] = v; }, set hidden(v) { hid[n] = v; } }) }, outlet: (_, __, t) => texts.push(t) };
-  const m = new Function('inlets', 'outlets', 'outlet', 'Dict', 'Task', 'patcher', code + '\nreturn {msg_int, init, tab};');
-  const api = m(1, 1, (...a) => texts.push(a[2]), Dict, Task, env.patcher);
-  api.init(); ok(Object.keys(hid).length === 62 && hid.cc20 === 0 && hid.cc74 === 1, 'onglet 0 : OSC visible, FILTER masque');
+  const m = new Function('inlets', 'outlets', 'outlet', 'Dict', 'Task', 'patcher', code + '\nreturn {msg_int, init, tab, bang};');
+  const api = m(1, 2, (...a) => { if (a[0] === 1) hid[a[3]] = a[2] === 'hide' ? 1 : 0; else texts.push(a[2]); }, Dict, Task, env.patcher);
+  ok(typeof api.bang === 'function', 'fonction bang presente (loadbang)'); api.init(); ok(Object.keys(hid).length === 62 && hid.cc20 === 0 && hid.cc74 === 1, 'onglet 0 : OSC visible, FILTER masque');
   api.tab(1); ok(hid.cc20 === 1 && hid.cc74 === 0, 'onglet 1 : FILTER visible');
   ok(texts.length && /JSON charg/.test(texts[0]), 'init : ' + texts[0]);
   const pc = n => { for (const k of Object.keys(calls)) delete calls[k]; api.msg_int(0xC0); api.msg_int(n); };
