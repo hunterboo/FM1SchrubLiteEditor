@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '0.2.2';
+const APP_VERSION = '0.2.3';
 const $ = s => document.querySelector(s);
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 const { SHRUB: S } = window;
@@ -91,7 +91,7 @@ async function readCurrent() { const st = await readState(); if (!st) { status(I
 // Calibrage automatique : pour chaque CC de la table, le FM-1 recoit ce CC a 5 valeurs (CC IN = ON) et on relit le patch :
 // on obtient, sans toucher au FM-1, la correspondance valeur CC -> valeur brute du parametre. Ne modifie que le son en cours d'edition (rien n'est sauve) ; le preset est recharge a la fin.
 const CAL_SKIP = new Set([0, 1, 14, 15, 32, 64, 120, 121, 122, 123, 124, 125, 126, 127]);
-const CAL_VALUES = [0, 32, 64, 96, 127];
+const CAL_VALUES = [127, 96, 64, 32, 10, 0];   // meme ordre que la sonde (127 d'abord) ; un enregistrement absent = valeur par defaut
 async function calibrate() {
   const M = I18N.M(), btn = $('#btnCal'); if (busyAll) { stopAll = true; return; }
   if (!midi.out || !midi.inp) { status(M.noAnswer); return; }
@@ -103,7 +103,7 @@ async function calibrate() {
   for (let n = 0; n < ccs.length && !stopAll; n++) {
     const [cc, param] = ccs[n]; status(M.calibrating(n + 1, ccs.length, cc)); const points = [];
     for (const v of CAL_VALUES) {
-      midi.out.send([0xB0 | chan(), cc, v]); await sleep(140);
+      midi.out.send([0xB0 | chan(), cc, v]); await sleep(200);
       const p = await readPatch(), rec = p && (S.records(p) || []).find(r => r.param === param);
       fails = p ? 0 : fails + 1; if (fails >= 3) { stopAll = true; break; }
       points.push({ cc: v, v: rec ? rec.v : null });
@@ -197,7 +197,7 @@ function render() {
     const f = x => x === null ? '—' : x + ' (' + (x / 65535 * 127).toFixed(1) + ')'; pr.appendChild(table([M.probeCols[0], M.probeCols[1], M.probeCols[2]], probeRows.map(x => [x.v, f(x.a), f(x.b)]))); panel.appendChild(pr); }
   const cs = Object.keys(store.calib).map(Number).sort((a, b) => a - b);
   if (cs.length) { const cp = el('div', 'sec wide'); cp.appendChild(el('h3', '', M.calTitle)); cp.appendChild(el('div', 'hint', M.calHint)); const w = el('div', 'tscroll');
-    w.appendChild(table(['CC', M.param, M.size, ...CAL_VALUES.map(v => 'CC=' + v)], cs.map(c => { const k = store.calib[c], n = k.points.find(x => x.v); return [c, k.param, n ? n.v.length : '?', ...k.points.map(x => x.v ? S.le(x.v) : '—')]; }))); cp.appendChild(w); panel.appendChild(cp); }
+    w.appendChild(table(['CC', M.param, M.size, ...CAL_VALUES.map(v => 'CC=' + v)], cs.map(c => { const k = store.calib[c], n = k.points.find(x => x.v); return [c, k.param, n ? n.v.length : '?', ...k.points.map(x => x.v ? S.le(x.v) : 'abs')]; }))); cp.appendChild(w); panel.appendChild(cp); }
   if (store.map) { const mp = el('div', 'sec wide'); mp.appendChild(el('h3', '', M.mapTitle)); mp.appendChild(el('div', 'hint', M.mapHint)); const w = el('div', 'tscroll'); w.appendChild(table(['CC', M.param], store.map.map((v, i) => [i, v]).filter(x => x[1] !== S.MAP_NONE))); mp.appendChild(w); panel.appendChild(mp); }
   $('#foot').textContent = 'FM1 Shrub Editor Lite v' + APP_VERSION;
 }
