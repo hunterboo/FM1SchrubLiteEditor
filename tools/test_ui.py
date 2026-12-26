@@ -57,6 +57,8 @@ with sync_playwright() as p:
     chk('preset recharge a la fin', pg.evaluate("window.__out.filter(d=>d[0]===0xF0&&d[4]===0x24).length") >= 2)
     st = json.loads(pg.evaluate('window.__store')); pg.wait_for_timeout(1000); st = json.loads(pg.evaluate('window.__store'))
     chk('calib persistee (127 -> 127)', st['calib']['74']['param'] == 20 and st['calib']['74']['points'][4]['v'] == [127])
+    pg.fill('#ccTest','74'); pg.click('#btnProbe'); pg.wait_for_function("document.querySelector('#status').textContent.includes('Sonde terminée')", timeout=30000)
+    chk('sonde : 10 lignes', pg.eval_on_selector_all('#panel .sec table:has(th:text("CC envoyé")) tr', 'l=>l.length') == 11)
     chk('pas d\'avertissement de port', pg.inner_text('#portWarn') == '')
     pg.click('#langToggle'); chk('bascule EN', 'Connect' in pg.inner_text('#btnConnect'))
     chk('aucune erreur JS', not errs); print(errs)

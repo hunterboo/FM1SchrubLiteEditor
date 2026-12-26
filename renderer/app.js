@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '0.2.1';
+const APP_VERSION = '0.2.2';
 const $ = s => document.querySelector(s);
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 const { SHRUB: S } = window;
@@ -115,6 +115,24 @@ async function calibrate() {
   busyAll = false; btn.textContent = M.btnCal; status(fails >= 3 ? M.noAnswer : stopAll ? M.cancelled : M.calDone(Object.keys(store.calib).length)); persist(); render();
 }
 
+// Sonde : envoie a UN CC une suite de valeurs et relit le parametre deux fois (140 ms puis +500 ms) pour distinguer un decalage fixe d'un retard ou d'une hysteresis
+let probeRows = null, probeInfo = '';
+const PROBE_SEQ = [127, 0, 0, 64, 64, 10, 100, 0, 5, 5];
+async function probe(cc) {
+  const M = I18N.M(); if (busyAll) return;
+  if (!midi.out || !midi.inp || !ok(await request(S.CMD.HELLO, [], 800, 2))) { status(M.noAnswer); return; }
+  if (!store.map) await readMap(); const param = store.map ? store.map[cc] : S.MAP_NONE;
+  if (param === undefined || param === S.MAP_NONE || CAL_SKIP.has(cc)) { status(M.probeNone(cc)); return; }
+  busyAll = true; probeRows = []; probeInfo = `CC ${cc} → ${M.param} ${param}`;
+  const raw = p => { const r = p && (S.records(p) || []).find(x => x.param === param); return r ? S.le(r.v) : null; };
+  for (const v of PROBE_SEQ) {
+    status(M.probing(cc, v)); midi.out.send([0xB0 | chan(), cc, v]); await sleep(140);
+    const a = raw(await readPatch()); await sleep(500); const b = raw(await readPatch());
+    probeRows.push({ v, a, b }); render();
+  }
+  busyAll = false; status(M.probeDone);
+}
+
 // ---------------------------------------------------------------- MIDI
 function onMidi(ev) {
   const d = ev.data, M = I18N.M();
@@ -175,6 +193,8 @@ function render() {
   const lr = el('div', 'sec wide'); lr.appendChild(el('h3', '', M.learnTitle)); lr.appendChild(el('div', 'hint', M.learnHint));
   if (learn.length) { const b = el('button', 'ghost', M.learnClear); b.onclick = () => { learn = []; render(); }; lr.appendChild(b); const w = el('div', 'tscroll'); w.appendChild(table(M.learnCols, learn.map(x => [x.cc, x.val, x.param === undefined ? '?' : (x.param === S.MAP_NONE ? '—' : x.param), x.v ? x.v.map(S.hex).join(' ') + ' (' + S.le(x.v) + ')' : '—']))); lr.appendChild(w); }
   panel.appendChild(lr);
+  if (probeRows) { const pr = el('div', 'sec wide'); pr.appendChild(el('h3', '', M.probeTitle + ' — ' + probeInfo)); pr.appendChild(el('div', 'hint', M.probeHint));
+    const f = x => x === null ? '—' : x + ' (' + (x / 65535 * 127).toFixed(1) + ')'; pr.appendChild(table([M.probeCols[0], M.probeCols[1], M.probeCols[2]], probeRows.map(x => [x.v, f(x.a), f(x.b)]))); panel.appendChild(pr); }
   const cs = Object.keys(store.calib).map(Number).sort((a, b) => a - b);
   if (cs.length) { const cp = el('div', 'sec wide'); cp.appendChild(el('h3', '', M.calTitle)); cp.appendChild(el('div', 'hint', M.calHint)); const w = el('div', 'tscroll');
     w.appendChild(table(['CC', M.param, M.size, ...CAL_VALUES.map(v => 'CC=' + v)], cs.map(c => { const k = store.calib[c], n = k.points.find(x => x.v); return [c, k.param, n ? n.v.length : '?', ...k.points.map(x => x.v ? S.le(x.v) : '—')]; }))); cp.appendChild(w); panel.appendChild(cp); }
@@ -193,7 +213,7 @@ function buildList() {
 }
 function wire() {
   $('#btnConnect').onclick = async () => { await hello(); await readState(); if (cur !== null) { sel = cur; } render(); };
-  $('#btnList').onclick = readList; $('#btnMap').onclick = readMap; $('#btnAll').onclick = readAll; $('#btnCal').onclick = calibrate; $('#btnReadPatch').onclick = readCurrent;
+  $('#btnList').onclick = readList; $('#btnMap').onclick = readMap; $('#btnAll').onclick = readAll; $('#btnCal').onclick = calibrate; $('#btnProbe').onclick = () => probe(+$('#ccTest').value); $('#btnReadPatch').onclick = readCurrent;
   $('#search').oninput = e => { filter = e.target.value; buildList(); };
   $('#midiIn').onchange = $('#midiOut').onchange = $('#midiCh').onchange = bindPorts;
   $('#langToggle').onclick = () => I18N.setLang(I18N.lang() === 'fr' ? 'en' : 'fr');
