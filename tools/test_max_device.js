@@ -1,8 +1,8 @@
 'use strict';
-/* Verifie max-device/FM1_LiteControler_v2.amxd : structure, puis execute le module v8 avec un faux Dict/patcher sur un ShrubPresets.json (argument ou variable SHRUB_JSON).
+/* Verifie max-device/FM1_LiteControler_v3.amxd : structure, puis execute le module v8 avec un faux Dict/patcher sur un ShrubPresets.json (argument ou variable SHRUB_JSON).
    Usage : node tools/test_max_device.js [ShrubPresets.json] */
 const fs = require('fs'), path = require('path'); let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('ECHEC ' + m); } };
-const f = path.join(__dirname, '..', 'max-device', 'FM1_LiteControler_v2.amxd'), b = fs.readFileSync(f);
+const f = path.join(__dirname, '..', 'max-device', 'FM1_LiteControler_v3.amxd'), b = fs.readFileSync(f);
 ok(b.toString('latin1', 0, 4) === 'ampf' && b.toString('latin1', 8, 12) === 'mmmm' && b.toString('latin1', 24, 28) === 'ptch', 'en-tete');
 ok(b.readUInt32LE(28) === b.length - 32, 'longueur du bloc ptch');
 const P = JSON.parse(b.slice(32).toString('utf-8').replace(/\0+$/, '')).patcher, ids = P.boxes.map(x => x.box.id);
@@ -27,6 +27,8 @@ if (js && fs.existsSync(js)) {
   api.tab(1); ok(hid.cc20 === 1 && hid.cc74 === 0, 'onglet 1 : FILTER visible');
   ok(texts.length && /JSON charg/.test(texts[0]), 'init : ' + texts[0]);
   const pc = n => { for (const k of Object.keys(calls)) delete calls[k]; api.msg_int(0xC0); api.msg_int(n); };
+  for (const x of [0xB0, 20, 77, 0xB2, 74, 5, 0xB0, 3, 9]) api.msg_int(x);
+  ok(calls.cc20 === 77 && calls.cc74 === 5 && calls.cc3 === undefined, 'CC entrants suivis par les controles : ' + calls.cc20 + '/' + calls.cc74 + '/' + calls.cc3);
   pc(0);
   console.log('preset 1 :', texts[texts.length - 1].replace('\n', ' | '), '| controles mis a jour :', Object.keys(calls).length);
   ok(calls.cc20 === 124, 'CC20 (WT Pos A, 64225) -> 124 : ' + calls.cc20);

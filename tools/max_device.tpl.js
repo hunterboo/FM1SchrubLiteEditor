@@ -21,9 +21,10 @@ function msg_int(b) {
     }
     if (inSysex || !rs) return;
     if (cnt === 0) { d1 = b; if (need === 1) handle(rs, d1); else cnt = 1; return; }
-    cnt = 0; handle(rs, d1);
+    cnt = 0; handle(rs, d1, b);
 }
-function handle(st, a) {
+function handle(st, a, b) {
+    if ((st & 0xF0) === 0xB0) { var m = MAP[a]; if (m) setCtl(m.o, b); return; }     // CC entrant (clip Live, potard du FM-1) : le controle suit, sans rien renvoyer
     if ((st & 0xF0) !== 0xC0) return;
     if (new Date().getTime() - lastLoad > 10000) load();     // l'editeur a pu mettre le JSON a jour
     lastPC = a; show(a);

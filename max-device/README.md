@@ -7,8 +7,9 @@ avec le numéro et le nom du preset affichés en haut à gauche. Tourner un cont
 1. Régler le FM-1 comme indiqué dans le README principal (MIDI OUT : CC ON, PROGRAM ON ; MIDI IN : NOTES/CC/PROGRAM ON).
 2. Dans l'éditeur : **Lire la liste des 128 presets**, **Lire la table des CC**, puis **Lire tous les patchs** (le FM-1 change de preset pendant la lecture).
    L'éditeur écrit `%APPDATA%\FM1 Shrub Editor Lite\ShrubPresets.json`, que le device relit toutes les 10 s au plus.
-3. Fermer l'éditeur (un port MIDI n'appartient qu'à une application), charger `FM1_LiteControler_v2.amxd` sur une piste MIDI dont la sortie va au FM-1.
-4. Changer de preset sur le FM-1 (ou envoyer un Program Change) : les contrôles prennent les valeurs du patch, sans renvoyer de CC.
+3. Fermer l'éditeur (un port MIDI n'appartient qu'à une application), charger `FM1_LiteControler_v3.amxd` sur une piste MIDI dont la sortie va au FM-1.
+4. Les contrôles **suivent aussi les CC entrants** (enveloppe « MIDI Ctrl » d'un clip Live, potards du FM-1 si la piste reçoit sa sortie MIDI) : ils bougent sans renvoyer de CC.
+5. Changer de preset sur le FM-1 (ou envoyer un Program Change) : les contrôles prennent les valeurs du patch, sans renvoyer de CC.
 
 ## Table des CC
 `ccmap.json` donne, pour chaque CC, le **paramètre du patch qui varie réellement** (mesuré sur un FM-1 Shrub 2.73), sa taille, son échelle et la valeur d'un enregistrement absent.
