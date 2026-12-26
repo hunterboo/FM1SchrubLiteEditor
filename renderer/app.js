@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '0.2.0';
+const APP_VERSION = '0.2.1';
 const $ = s => document.querySelector(s);
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 const { SHRUB: S } = window;
@@ -95,22 +95,24 @@ const CAL_VALUES = [0, 32, 64, 96, 127];
 async function calibrate() {
   const M = I18N.M(), btn = $('#btnCal'); if (busyAll) { stopAll = true; return; }
   if (!midi.out || !midi.inp) { status(M.noAnswer); return; }
+  if (!ok(await request(S.CMD.HELLO, [], 800, 2))) { status(M.noAnswer); return; }   // le FM-1 repond-il sur ce port ?
   if (!store.map) await readMap(); if (!store.map) return;
   if (cur === null) await readState();
   const ccs = store.map.map((v, i) => [i, v]).filter(x => x[1] !== S.MAP_NONE && !CAL_SKIP.has(x[0]));
-  busyAll = true; stopAll = false; btn.textContent = M.btnStop; const back = cur;
+  busyAll = true; stopAll = false; btn.textContent = M.btnStop; const back = cur; let fails = 0;
   for (let n = 0; n < ccs.length && !stopAll; n++) {
     const [cc, param] = ccs[n]; status(M.calibrating(n + 1, ccs.length, cc)); const points = [];
     for (const v of CAL_VALUES) {
       midi.out.send([0xB0 | chan(), cc, v]); await sleep(140);
       const p = await readPatch(), rec = p && (S.records(p) || []).find(r => r.param === param);
+      fails = p ? 0 : fails + 1; if (fails >= 3) { stopAll = true; break; }
       points.push({ cc: v, v: rec ? rec.v : null });
     }
     store.calib[cc] = { param, points }; render();
   }
   if (back !== null) await request(S.CMD.LOAD_PRESET, S.p14(back));
   if (back !== null) { const p = await readPatch(); if (p && store.presets[back]) store.presets[back].patch = p; }
-  busyAll = false; btn.textContent = M.btnCal; status(stopAll ? M.cancelled : M.calDone(Object.keys(store.calib).length)); persist(); render();
+  busyAll = false; btn.textContent = M.btnCal; status(fails >= 3 ? M.noAnswer : stopAll ? M.cancelled : M.calDone(Object.keys(store.calib).length)); persist(); render();
 }
 
 // ---------------------------------------------------------------- MIDI
@@ -138,6 +140,7 @@ function bindPorts() {
   if (midi.inp) midi.inp.onmidimessage = null;
   midi.inp = a.inputs.get($('#midiIn').value) || null; midi.out = a.outputs.get($('#midiOut').value) || null;
   if (midi.inp) midi.inp.onmidimessage = onMidi;
+  const isFm = p => !p || /fm-?1|m-?vave|shrub/i.test(p.name); $('#portWarn').textContent = isFm(midi.inp) && isFm(midi.out) ? '' : I18N.M().portWarn;
   try { localStorage.setItem('shrub.in', $('#midiIn').value); localStorage.setItem('shrub.out', $('#midiOut').value); localStorage.setItem('shrub.ch', $('#midiCh').value); } catch (e) {}
   render();
 }

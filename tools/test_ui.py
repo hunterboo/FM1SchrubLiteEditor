@@ -57,6 +57,7 @@ with sync_playwright() as p:
     chk('preset recharge a la fin', pg.evaluate("window.__out.filter(d=>d[0]===0xF0&&d[4]===0x24).length") >= 2)
     st = json.loads(pg.evaluate('window.__store')); pg.wait_for_timeout(1000); st = json.loads(pg.evaluate('window.__store'))
     chk('calib persistee (127 -> 127)', st['calib']['74']['param'] == 20 and st['calib']['74']['points'][4]['v'] == [127])
+    chk('pas d\'avertissement de port', pg.inner_text('#portWarn') == '')
     pg.click('#langToggle'); chk('bascule EN', 'Connect' in pg.inner_text('#btnConnect'))
     chk('aucune erreur JS', not errs); print(errs)
     b.close()
