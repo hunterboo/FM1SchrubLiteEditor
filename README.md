@@ -17,7 +17,7 @@ Par défaut, Shrub n'envoie **ni CC ni Program Change** : sans ces réglages, un
 
 Ces valeurs sont celles relevées sur le FM-1 de l'utilisateur (photos de l'écran) ; la page MIDI OUT de la doc Shrub indique que CC et PROGRAM sont **OFF** au départ.
 
-Autres précautions : fermer l'éditeur Shrub (navigateur), SynthTribe-like ou tout logiciel MIDI avant d'ouvrir le port dans l'outil (un port MIDI n'appartient qu'à une application à la fois).
+Autres précautions : fermer l’éditeur Shrub (navigateur) et tout autre logiciel MIDI avant d'ouvrir le port dans l'outil (un port MIDI n'appartient qu'à une application à la fois).
 
 ## Ce que dit la documentation Shrub (à vérifier sur le matériel)
 - 128 emplacements de presets ; un Program Change n sélectionne l'emplacement n (1–100 usine, 101–128 INIT au départ).
