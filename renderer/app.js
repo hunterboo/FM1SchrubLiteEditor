@@ -1,5 +1,5 @@
 'use strict';
-const APP_VERSION = '0.2.4';
+const APP_VERSION = '0.2.5';
 const $ = s => document.querySelector(s);
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x !== undefined) e.textContent = x; return e; };
 const { SHRUB: S } = window;
@@ -106,9 +106,9 @@ async function calibrate() {
       midi.out.send([0xB0 | chan(), cc, v]); await sleep(200);
       const p = await readPatch(), rec = p && (S.records(p) || []).find(r => r.param === param);
       fails = p ? 0 : fails + 1; if (fails >= 3) { stopAll = true; break; }
-      points.push({ cc: v, v: rec ? rec.v : null }); if (p) seen.push(p);
+      points.push({ cc: v, v: rec ? rec.v : null }); seen.push(p || null);
     }
-    store.calib[cc] = { param, points, follow: followers(seen).map(f => f.param) }; render();
+    store.calib[cc] = { param, points, follow: followers(seen) }; render();
   }
   if (back !== null) await request(S.CMD.LOAD_PRESET, S.p14(back));
   if (back !== null) { const p = await readPatch(); if (p && store.presets[back]) store.presets[back].patch = p; }
@@ -120,9 +120,12 @@ let probeRows = null, probeInfo = '';
 const PROBE_SEQ = [127, 0, 0, 64, 64, 10, 100, 0, 5, 5];
 // parametres dont la valeur varie reellement entre plusieurs lectures du patch (identifie le vrai parametre d'un CC)
 function followers(patches) {
-  const maps = patches.map(p => { const m = new Map(); (S.records(p) || []).forEach(r => m.set(r.param, S.le(r.v))); return m; });
+  const maps = patches.map(p => { const m = new Map(); if (p) (S.records(p) || []).forEach(r => m.set(r.param, r.v)); return m; });
   const ids = new Set(); maps.forEach(m => m.forEach((_, k) => ids.add(k)));
-  const out = []; ids.forEach(id => { const vals = maps.map(m => m.has(id) ? m.get(id) : null); if (new Set(vals.filter(x => x !== null)).size >= 3) out.push({ param: id, vals }); });
+  const out = []; ids.forEach(id => {
+    const vals = maps.map(m => m.has(id) ? S.le(m.get(id)) : null);
+    if (new Set(vals.filter(x => x !== null)).size >= 3) { const first = maps.find(m => m.has(id)).get(id); out.push({ param: id, size: first.length, vals }); }
+  });
   return out.sort((a, b) => a.param - b.param);
 }
 let probeFollow = [];
@@ -205,7 +208,7 @@ function render() {
     const f = x => x === null ? '—' : x + ' (' + (x / 65535 * 127).toFixed(1) + ')'; pr.appendChild(Object.assign(document.createElement('p'), { className: 'hint', textContent: M.probeFollow + ' ' + (probeFollow.length ? probeFollow.join(', ') : '—') })); pr.appendChild(table([M.probeCols[0], M.probeCols[1], M.probeCols[2]], probeRows.map(x => [x.v, f(x.a), f(x.b)]))); panel.appendChild(pr); }
   const cs = Object.keys(store.calib).map(Number).sort((a, b) => a - b);
   if (cs.length) { const cp = el('div', 'sec wide'); cp.appendChild(el('h3', '', M.calTitle)); cp.appendChild(el('div', 'hint', M.calHint)); const w = el('div', 'tscroll');
-    w.appendChild(table(['CC', M.param, M.size, ...CAL_VALUES.map(v => 'CC=' + v), M.calFollow], cs.map(c => { const k = store.calib[c], n = k.points.find(x => x.v); return [c, k.param, n ? n.v.length : '?', ...k.points.map(x => x.v ? S.le(x.v) : 'abs'), (k.follow && k.follow.length) ? k.follow.join(', ') : '—']; }))); cp.appendChild(w); panel.appendChild(cp); }
+    w.appendChild(table(['CC', M.param, M.size, ...CAL_VALUES.map(v => 'CC=' + v), M.calFollow], cs.map(c => { const k = store.calib[c], n = k.points.find(x => x.v); return [c, k.param, n ? n.v.length : '?', ...k.points.map(x => x.v ? S.le(x.v) : 'abs'), (k.follow && k.follow.length) ? k.follow.map(f => f.param + (f.size !== 2 ? ' (' + f.size + 'o)' : '')).join(', ') : '—']; }))); cp.appendChild(w); panel.appendChild(cp); }
   if (store.map) { const mp = el('div', 'sec wide'); mp.appendChild(el('h3', '', M.mapTitle)); mp.appendChild(el('div', 'hint', M.mapHint)); const w = el('div', 'tscroll'); w.appendChild(table(['CC', M.param], store.map.map((v, i) => [i, v]).filter(x => x[1] !== S.MAP_NONE))); mp.appendChild(w); panel.appendChild(mp); }
   $('#foot').textContent = 'FM1 Shrub Editor Lite v' + APP_VERSION;
 }
